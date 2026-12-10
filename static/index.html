@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wien Job Hunter — Поиск работы в Вене (U2) и Remote AI</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="u2-badge" title="Линия метро U2 Вена">U2</div>
+        <div>
+          <h1>Wien Job Hunter</h1>
+          <p class="subtitle">Вена (≤ <span id="hdr-max-commute">60</span> мин от U2 Lina-Loos-Platz) · Студент 20 ч/нед · AI &amp; Подработка</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-import" class="btn btn-secondary">➕ Импорт вакансии</button>
+        <button id="btn-scan" class="btn btn-primary">
+          <span class="btn-icon">🔄</span>
+          <span id="btn-scan-label">Обновить вакансии</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Scan Banner -->
+    <div id="scan-banner" class="scan-banner hidden">
+      <div class="spinner"></div>
+      <span id="scan-banner-text">Сканируем австрийские и remote-сайты вакансий...</span>
+    </div>
+
+    <!-- Stats Bar -->
+    <section class="stats-grid" aria-label="Статистика">
+      <div class="stat-card" data-quick-filter="today">
+        <div class="stat-label">Сегодня новых</div>
+        <div class="stat-value accent-purple" id="stat-today">0</div>
+      </div>
+      <div class="stat-card" data-quick-filter="matched">
+        <div class="stat-label">Подходящих</div>
+        <div class="stat-value accent-green" id="stat-matched">0</div>
+      </div>
+      <div class="stat-card" data-quick-filter="ai">
+        <div class="stat-label">🤖 ИИ / IT / Стажировки</div>
+        <div class="stat-value accent-blue" id="stat-ai">0</div>
+      </div>
+      <div class="stat-card" data-quick-filter="unskilled">
+        <div class="stat-label">🧰 Подработка без опыта</div>
+        <div class="stat-value" id="stat-unskilled">0</div>
+      </div>
+      <div class="stat-card" data-quick-filter="excluded">
+        <div class="stat-label">🚫 Отсеяно фильтром</div>
+        <div class="stat-value accent-red" id="stat-excluded">0</div>
+      </div>
+      <div class="stat-card" data-quick-filter="applied">
+        <div class="stat-label">📨 Отклики / Интервью</div>
+        <div class="stat-value accent-amber" id="stat-applied">0</div>
+      </div>
+    </section>
+
+    <!-- Main Navigation -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="jobs">💼 Вакансии</button>
+      <button class="tab" data-tab="exclusions">🚫 Исключения фраз <span class="tab-pill" id="pill-exclusions">0</span></button>
+      <button class="tab" data-tab="sources">🌐 Топ-30 сайтов Австрии</button>
+      <button class="tab" data-tab="profile">👤 Мой профиль (Резюме)</button>
+      <button class="tab" data-tab="settings">⚙️ Настройки, Gemini &amp; Telegram</button>
+    </nav>
+
+    <!-- TAB 1: JOBS FEED -->
+    <main id="tab-jobs" class="tab-panel active">
+      <section class="filter-bar">
+        <div class="filter-row">
+          <input id="f-query" type="search" class="input search-input" placeholder="Поиск по названию, компании, району или описанию..." />
+
+          <select id="f-category" class="select">
+            <option value="all">Все категории</option>
+            <option value="ai">🤖 ИИ / IT / Стажировки</option>
+            <option value="unskilled">🧰 Без опыта (уборка, склад, кухня...)</option>
+          </select>
+
+          <select id="f-remote" class="select">
+            <option value="all">Вена + Удалёнка</option>
+            <option value="vienna">🚇 Только Вена</option>
+            <option value="remote">🌍 Только Удалёнка</option>
+          </select>
+
+          <select id="f-language" class="select">
+            <option value="all">Любой язык</option>
+            <option value="en">🇬🇧 English</option>
+            <option value="de">🇦🇹 Deutsch</option>
+          </select>
+
+          <select id="f-hours" class="select">
+            <option value="">Любые часы</option>
+            <option value="20">⏱ До 20 ч/нед</option>
+            <option value="15">⏱ До 15 ч/нед</option>
+          </select>
+
+          <select id="f-status" class="select">
+            <option value="all">Все статусы</option>
+            <option value="new">✨ Новые</option>
+            <option value="saved">⭐ Избранное</option>
+            <option value="applied">📨 Откликнулся</option>
+            <option value="interview">🎯 Интервью</option>
+            <option value="rejected">❌ Отказ</option>
+          </select>
+
+          <select id="f-sort" class="select">
+            <option value="score">Сначала лучшие</option>
+            <option value="newest">Сначала свежие</option>
+            <option value="commute">Ближе к U2 Lina-Loos-Platz</option>
+          </select>
+        </div>
+
+        <div class="filter-row filter-row-secondary">
+          <label class="range-control">
+            <span>🚇 Доезд от U2 Lina-Loos-Platz: <strong id="f-commute-val">60 мин</strong></span>
+            <input id="f-commute" type="range" min="15" max="90" step="5" value="60" />
+          </label>
+
+          <label class="checkbox-inline">
+            <input id="f-only-today" type="checkbox" />
+            <span>Только сегодняшние</span>
+          </label>
+
+          <label class="checkbox-inline">
+            <input id="f-show-excluded" type="checkbox" />
+            <span>Показать отсеянные фильтром</span>
+          </label>
+
+          <button id="btn-reset-filters" class="btn btn-ghost btn-sm">Сбросить фильтры</button>
+          <span class="result-count" id="jobs-count">Показано: 0</span>
+        </div>
+      </section>
+
+      <div id="jobs-list" class="jobs-grid"></div>
+    </main>
+
+    <!-- TAB 2: EXCLUSIONS BLACKLIST -->
+    <section id="tab-exclusions" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Исключаемые слова и фразы</h2>
+            <p class="muted">
+              Все типовые австрийские стоп-фразы про <strong>«свободный доступ к рынку труда»</strong>, <strong>«готовую Arbeitsbewilligung»</strong>
+              и <strong>«немецкий B2/C1»</strong> уже добавлены. Ты можешь добавлять свои фразы, переключать режим (Жёстко скрыть / Предупреждение) или отключать правила.
+            </p>
+          </div>
+          <button id="btn-reevaluate" class="btn btn-secondary">⚡ Пересчитать все вакансии</button>
+        </div>
+
+        <form id="form-add-exclusion" class="inline-form">
+          <input id="ex-phrase" class="input" placeholder="Например: deutsch c1, führerschein b, nur vollzeit..." required />
+          <select id="ex-category" class="select">
+            <option value="permit">Разрешение / AMS</option>
+            <option value="language">Немецкий язык</option>
+            <option value="role">Неподходящая профессия</option>
+            <option value="hours">Часы / Vollzeit</option>
+            <option value="custom">Другое</option>
+          </select>
+          <select id="ex-mode" class="select">
+            <option value="exclude">🚫 Исключать</option>
+            <option value="warn">⚠️ Предупреждать</option>
+          </select>
+          <input id="ex-note" class="input" placeholder="Короткая пометка (опционально)" />
+          <button type="submit" class="btn btn-primary">Добавить</button>
+        </form>
+
+        <div id="exclusions-list" class="exclusions-table"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TOP 30 SOURCES -->
+    <section id="tab-sources" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Топ-30 сайтов Австрии + Международные Remote AI площадки</h2>
+            <p class="muted">
+              Автоматические источники собираются каждый день и по кнопке «Обновить вакансии».
+              Сайты с жёсткой антибот-защитой (AMS, LinkedIn, Indeed, StepStone) доступны по готовым ссылкам с фильтрами по Вене — любую найденную там вакансию можно вставить через <strong>«➕ Импорт вакансии»</strong>.
+              Подключение бесплатных ключей <strong>Adzuna</strong> и <strong>Jooble</strong> в Настройках автоматически подтягивает их в общую ленту.
+            </p>
+          </div>
+        </div>
+
+        <div id="last-scan-health" class="health-strip"></div>
+        <div id="sources-grid" class="sources-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROFILE -->
+    <section id="tab-profile" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Мой профиль кандидата (для генерации резюме и писем)</h2>
+            <p class="muted">Заполни один раз — эти данные используются для создания адаптированного резюме (PDF в австрийском формате) и сопроводительного письма под каждую вакансию.</p>
+          </div>
+        </div>
+
+        <div class="scheduler-status-box" style="margin-bottom:16px;">
+          <div style="font-weight:700; margin-bottom:6px;">🐙 Автоимпорт проектов и навыков из GitHub</div>
+          <p class="muted small" style="margin-bottom:8px;">Для публичных репозиториев достаточно логина или ссылки. Если хочешь подтянуть и приватные — опционально укажи Personal Access Token (он не сохраняется в базе).</p>
+          <div class="inline-form" style="margin-bottom:6px;">
+            <input id="gh-username" class="input" placeholder="Логин или ссылка (например https://github.com/username)" />
+            <input id="gh-token" type="password" class="input" placeholder="GitHub Token (опционально, для приватных)" autocomplete="off" />
+            <button type="button" id="btn-import-github" class="btn btn-secondary">🐙 Загрузить проекты</button>
+          </div>
+          <span id="gh-import-msg" class="save-msg"></span>
+        </div>
+
+        <form id="form-profile" class="form-grid">
+          <div class="form-group">
+            <label>Имя и фамилия (латиницей, как в паспорте)</label>
+            <input name="full_name" class="input" placeholder="Ivan Petrov" />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input name="email" type="email" class="input" placeholder="ivan.petrov@example.com" />
+          </div>
+          <div class="form-group">
+            <label>Телефон (австрийский +43...)</label>
+            <input name="phone" class="input" placeholder="+43 660 123 4567" />
+          </div>
+          <div class="form-group">
+            <label>Адрес / Район в Вене</label>
+            <input name="address" class="input" placeholder="1220 Wien (nähe U2 Lina-Loos-Platz)" />
+          </div>
+          <div class="form-group">
+            <label>Дата рождения (опционально для DACH-резюме)</label>
+            <input name="birth_date" class="input" placeholder="15.05.2005" />
+          </div>
+          <div class="form-group">
+            <label>Гражданство</label>
+            <input name="nationality" class="input" placeholder="Russische Föderation" />
+          </div>
+          <div class="form-group span-2">
+            <label>Статус ВНЖ и права на работу</label>
+            <input name="residence_permit" class="input" />
+          </div>
+          <div class="form-group">
+            <label>Университет</label>
+            <input name="university" class="input" />
+          </div>
+          <div class="form-group">
+            <label>Специальность и семестр</label>
+            <input name="degree" class="input" />
+          </div>
+          <div class="form-group">
+            <label>Ожидаемый год выпуска</label>
+            <input name="expected_graduation" class="input" placeholder="2028" />
+          </div>
+          <div class="form-group">
+            <label>Доступность по графику</label>
+            <input name="availability" class="input" />
+          </div>
+          <div class="form-group span-2">
+            <label>Навыки для ИИ / IT вакансий (через запятую)</label>
+            <textarea name="ai_skills" class="textarea" rows="2"></textarea>
+          </div>
+          <div class="form-group span-2">
+            <label>Сильные стороны для неквалифицированной работы (склад, кухня, уборка, стройка)</label>
+            <textarea name="general_skills" class="textarea" rows="2"></textarea>
+          </div>
+          <div class="form-group span-2">
+            <label>Учебные / пет-проекты по ИИ (по одному с новой строки)</label>
+            <textarea name="projects" class="textarea" rows="3" placeholder="Например: Классификатор изображений на PyTorch (учебный проект JKU)..."></textarea>
+          </div>
+          <div class="form-group span-2">
+            <label>Предыдущий опыт работы / подработки (если есть, с новой строки)</label>
+            <textarea name="experience" class="textarea" rows="3" placeholder="Если опыта нет — оставь пустым, резюме сделает акцент на учёбе, проектах и надёжности"></textarea>
+          </div>
+          <div class="form-group">
+            <label>GitHub URL (опционально)</label>
+            <input name="github_url" class="input" placeholder="https://github.com/..." />
+          </div>
+          <div class="form-group">
+            <label>LinkedIn URL (опционально)</label>
+            <input name="linkedin_url" class="input" placeholder="https://linkedin.com/in/..." />
+          </div>
+          <div class="form-group span-2">
+            <label>Фото для австрийского резюме (опционально, хранится только локально)</label>
+            <div class="photo-upload-row">
+              <img id="profile-photo-preview" class="photo-preview hidden" alt="Фото профиля" />
+              <input id="profile-photo-input" type="file" accept="image/*" />
+              <button type="button" id="btn-clear-photo" class="btn btn-ghost btn-sm">Удалить фото</button>
+            </div>
+          </div>
+
+          <div class="form-actions span-2">
+            <button type="submit" class="btn btn-primary">💾 Сохранить профиль</button>
+            <span id="profile-save-status" class="save-msg"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 5: SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="settings-layout">
+        <form id="form-settings" class="panel-card">
+          <h2>⚙️ Основные параметры, Gemini API, Telegram и Агрегаторы</h2>
+
+          <h3 class="section-title">📍 Локация и поиск</h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Домашняя станция метро / адрес</label>
+              <input name="home_station" class="input" />
+            </div>
+            <div class="form-group">
+              <label>Макс. время в пути на транспорте (мин)</label>
+              <input name="max_commute_min" type="number" min="15" max="120" class="input" />
+            </div>
+            <div class="form-group">
+              <label>Лимит часов в неделю (студенческий ВНЖ)</label>
+              <input name="max_hours_week" type="number" min="5" max="40" class="input" />
+            </div>
+            <div class="form-group">
+              <label>Язык резюме/письма по умолчанию</label>
+              <select name="default_cv_language" class="select">
+                <option value="auto">Авто (EN для IT/Remote, Deutsch A2 для подработки)</option>
+                <option value="en">English (natural)</option>
+                <option value="de_a2">Простой Deutsch (A2)</option>
+                <option value="de_b1">Стандартный Deutsch (B1)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toggles-row">
+            <label class="checkbox-inline"><input type="checkbox" name="search_ai_enabled" /><span>Искать ИИ / IT / Стажировки</span></label>
+            <label class="checkbox-inline"><input type="checkbox" name="search_unskilled_enabled" /><span>Искать работу без опыта (Вена)</span></label>
+            <label class="checkbox-inline"><input type="checkbox" name="search_remote_enabled" /><span>Искать Remote AI по миру/ЕС</span></label>
+            <label class="checkbox-inline"><input type="checkbox" name="include_ams_note_default" /><span>Добавлять памятку про AMS (20ч без проверки рынка труда)</span></label>
+          </div>
+
+          <h3 class="section-title">✨ Gemini API (генерация резюме и писем)</h3>
+          <p class="muted small">Бесплатный ключ можно получить в <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Без ключа работает качественный встроенный шаблонный генератор.</p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Gemini API Key</label>
+              <input name="gemini_api_key" type="password" class="input" placeholder="AIza..." autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label>Модель Gemini (можно выбрать или вписать свою)</label>
+              <input name="gemini_model" list="gemini-models-list" class="input" placeholder="gemini-3.5-flash-lite" />
+              <datalist id="gemini-models-list">
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Самая быстрая и лёгкая, бесплатный тир)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (Умнее, актуальный флагман Flash)</option>
+                <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                <option value="gemini-2.5-flash">gemini-2.5-flash (legacy)</option>
+              </datalist>
+            </div>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="btn-test-gemini" class="btn btn-secondary btn-sm">🧪 Проверить Gemini</button>
+            <button type="button" id="btn-load-gemini-models" class="btn btn-ghost btn-sm">🔄 Загрузить модели с ключа</button>
+            <span id="gemini-test-msg" class="save-msg"></span>
+          </div>
+
+          <h3 class="section-title">✈️ Telegram-бот (утренняя сводка вакансий)</h3>
+          <p class="muted small">Создай бота у <code>@BotFather</code>, напиши ему <code>/start</code>, и узнай свой Chat ID через <code>@userinfobot</code>.</p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Telegram Bot Token</label>
+              <input name="telegram_bot_token" type="password" class="input" placeholder="123456:ABC-DEF..." autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label>Telegram Chat ID</label>
+              <input name="telegram_chat_id" class="input" placeholder="123456789" />
+            </div>
+          </div>
+          <div class="toggles-row">
+            <label class="checkbox-inline"><input type="checkbox" name="telegram_enabled" /><span>Отправлять утреннюю сводку в Telegram после автосбора</span></label>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="btn-test-tg" class="btn btn-secondary btn-sm">📨 Отправить тест в Telegram</button>
+            <button type="button" id="btn-send-digest" class="btn btn-secondary btn-sm">☀️ Прислать текущую сводку сейчас</button>
+            <span id="tg-test-msg" class="save-msg"></span>
+          </div>
+
+          <h3 class="section-title">📨 Почта для автоотправки заявок (SMTP)</h3>
+          <p class="muted small">
+            Нужно для кнопки <strong>«Отправить заявку по Email»</strong> прямо из приложения (с прикреплённым PDF-резюме).
+            Для <strong>Gmail</strong> включи 2FA и создай 16-значный <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Пароль приложения (App Password)</a>.
+          </p>
+          <div class="inline-actions" style="margin-bottom:10px;">
+            <button type="button" class="btn btn-ghost btn-sm smtp-preset" data-host="smtp.gmail.com" data-port="465" data-ssl="1">Gmail</button>
+            <button type="button" class="btn btn-ghost btn-sm smtp-preset" data-host="smtp.mail.me.com" data-port="587" data-ssl="0">iCloud Mail</button>
+            <button type="button" class="btn btn-ghost btn-sm smtp-preset" data-host="mail.gmx.net" data-port="587" data-ssl="0">GMX.at</button>
+            <button type="button" class="btn btn-ghost btn-sm smtp-preset" data-host="smtp.office365.com" data-port="587" data-ssl="0">Outlook</button>
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>SMTP сервер</label>
+              <input name="smtp_host" class="input" placeholder="smtp.gmail.com" />
+            </div>
+            <div class="form-group">
+              <label>SMTP порт (465 SSL или 587 TLS)</label>
+              <input name="smtp_port" type="number" class="input" placeholder="465" />
+            </div>
+            <div class="form-group">
+              <label>Твой Email (логин SMTP)</label>
+              <input name="smtp_user" type="email" class="input" placeholder="your.name@gmail.com" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label>Пароль приложения (App Password)</label>
+              <input name="smtp_password" type="password" class="input" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" />
+            </div>
+          </div>
+          <div class="toggles-row">
+            <label class="checkbox-inline"><input type="checkbox" name="smtp_use_ssl" /><span>Использовать SSL (для порта 465)</span></label>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="btn-test-smtp" class="btn btn-secondary btn-sm">🧪 Отправить тестовое письмо себе</button>
+            <span id="smtp-test-msg" class="save-msg"></span>
+          </div>
+
+          <h3 class="section-title">🔌 Агрегаторы топ-30 сайтов Австрии (опционально, бесплатно)</h3>
+          <p class="muted small">Бесплатные ключи <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna AT</a> и <a href="https://at.jooble.org/api/about" target="_blank" rel="noopener">Jooble AT</a> добавляют вакансии с StepStone, Indeed, AMS, Monster, Kurier, Krone и др.</p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Adzuna App ID</label>
+              <input name="adzuna_app_id" class="input" placeholder="опционально" />
+            </div>
+            <div class="form-group">
+              <label>Adzuna App Key</label>
+              <input name="adzuna_app_key" type="password" class="input" placeholder="опционально" />
+            </div>
+            <div class="form-group span-2">
+              <label>Jooble Austria API Key</label>
+              <input name="jooble_api_key" type="password" class="input" placeholder="опционально" />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">💾 Сохранить настройки</button>
+            <span id="settings-save-status" class="save-msg"></span>
+          </div>
+        </form>
+
+        <!-- macOS Morning Scheduler Card -->
+        <div class="panel-card scheduler-card">
+          <h2>⏰ Ежедневный утренний автосбор (macOS)</h2>
+          <p class="muted">
+            macOS LaunchAgent будет автоматически запускать сбор вакансий каждое утро, сохранять новые карточки в базу, показывать системное уведомление Mac и (если включено) присылать дайджест в Telegram.
+          </p>
+          <div class="scheduler-status-box">
+            Статус: <strong id="sched-status-label">Проверка...</strong>
+          </div>
+          <div class="form-group">
+            <label>Время запуска каждое утро</label>
+            <input id="sched-time" type="time" class="input" value="07:30" />
+          </div>
+          <div class="inline-actions" style="margin-top: 12px;">
+            <button type="button" id="btn-install-sched" class="btn btn-primary">✅ Включить автозапуск</button>
+            <button type="button" id="btn-remove-sched" class="btn btn-ghost">Отключить</button>
+          </div>
+          <p id="sched-msg" class="save-msg" style="margin-top:10px;"></p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: JOB DETAIL + CV / COVER LETTER STUDIO -->
+  <div id="modal-job" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-job"></div>
+    <div class="modal-content modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="mj-title">Название вакансии</h2>
+          <div class="mj-meta" id="mj-meta"></div>
+        </div>
+        <button class="icon-close" data-close-modal="modal-job" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div class="modal-split">
+        <!-- Left: Job Info -->
+        <div class="modal-pane job-info-pane">
+          <div class="mj-actions-row">
+            <a id="mj-original-link" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">🔗 Открыть вакансию</a>
+            <a id="mj-route-link" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-sm hidden">🚇 Маршрут от U2 Lina-Loos-Platz</a>
+            <select id="mj-status" class="select select-sm">
+              <option value="new">✨ Новая</option>
+              <option value="saved">⭐ Избранное</option>
+              <option value="applied">📨 Откликнулся</option>
+              <option value="interview">🎯 Интервью</option>
+              <option value="rejected">❌ Отказ</option>
+              <option value="hidden">🗑 Скрыть</option>
+            </select>
+          </div>
+
+          <div id="mj-alerts" class="mj-alerts"></div>
+          <div id="mj-tags" class="tags-wrap"></div>
+
+          <h3 class="subhead">Подробное описание вакансии</h3>
+          <div id="mj-description" class="job-description-box"></div>
+
+          <div class="form-group" style="margin-top:14px;">
+            <label>Личные заметки (контакт HR, дата созвона и т.д.)</label>
+            <textarea id="mj-notes" class="textarea" rows="2" placeholder="Например: отправил резюме утром, перезвонить в четверг..."></textarea>
+            <button id="btn-save-notes" class="btn btn-ghost btn-sm" style="margin-top:6px;">Сохранить заметку</button>
+          </div>
+        </div>
+
+        <!-- Right: CV & Cover Letter Studio -->
+        <div class="modal-pane studio-pane">
+          <div class="studio-toolbar">
+            <h3>✨ Готовое резюме и сопроводительное письмо</h3>
+            <div class="studio-controls">
+              <select id="st-lang" class="select select-sm">
+                <option value="auto">Автоязык</option>
+                <option value="en">🇬🇧 English (natural)</option>
+                <option value="de_a2">🇦🇹 Простой Deutsch (A2)</option>
+                <option value="de_b1">🇦🇹 Стандартный Deutsch (B1)</option>
+              </select>
+              <label class="checkbox-inline small">
+                <input id="st-ams" type="checkbox" checked />
+                <span>Блок про AMS (20ч)</span>
+              </label>
+              <button id="btn-generate-app" class="btn btn-primary btn-sm">✨ Сгенерировать</button>
+            </div>
+          </div>
+
+          <div id="studio-loading" class="studio-loading hidden">
+            <div class="spinner"></div>
+            <span>Готовим адаптированное резюме и письмо под эту вакансию...</span>
+          </div>
+
+          <div id="studio-empty" class="studio-empty">
+            <p>Нажми <strong>«✨ Сгенерировать»</strong>, чтобы получить готовое адаптированное резюме (PDF в австрийском формате) и сопроводительное письмо на English или простом Deutsch A2.</p>
+          </div>
+
+          <div id="studio-result" class="studio-result hidden">
+            <div class="studio-meta-bar">
+              <span id="st-generated-by" class="chip chip-neutral"></span>
+              <div class="studio-export-btns">
+                <a id="btn-download-pdf" href="#" class="btn btn-secondary btn-sm">⬇️ Скачать PDF</a>
+                <button id="btn-print-cv" class="btn btn-ghost btn-sm">🖨️ Печать A4</button>
+                <button id="btn-copy-cv" class="btn btn-ghost btn-sm">📋 CV</button>
+                <button id="btn-copy-cl" class="btn btn-ghost btn-sm">📋 Письмо</button>
+              </div>
+            </div>
+
+            <!-- Direct Apply Panel -->
+            <div class="apply-box">
+              <div class="apply-box-title">📨 Отправить заявку</div>
+              <div id="st-sent-history" class="sent-history hidden"></div>
+              <div class="apply-fields">
+                <input id="ap-email" type="email" class="input" placeholder="Email работодателя (подставится сам, если есть в вакансии)" />
+                <input id="ap-subject" class="input" placeholder="Тема письма (Bewerbung als ...)" />
+              </div>
+              <div class="apply-actions">
+                <button id="btn-apply-email" class="btn btn-primary btn-sm">📨 Отправить заявку на Email (с PDF)</button>
+                <button id="btn-apply-mailto" class="btn btn-secondary btn-sm">✉️ Открыть в Mail.app</button>
+                <button id="btn-apply-portal" class="btn btn-secondary btn-sm">🚀 Подать на сайте (PDF + копировать письмо)</button>
+              </div>
+              <div id="ap-status" class="save-msg" style="margin-top:6px;"></div>
+            </div>
+
+            <div id="st-tips" class="tips-box hidden"></div>
+
+            <div class="studio-tabs">
+              <button class="subtab active" data-studio-tab="cl">✉️ Сопроводительное письмо</button>
+              <button class="subtab" data-studio-tab="cv">📄 Предпросмотр резюме (A4 PDF)</button>
+            </div>
+
+            <div id="studio-panel-cl" class="studio-subpanel active">
+              <textarea id="st-cover-letter" class="textarea cover-letter-area" rows="13"></textarea>
+            </div>
+
+            <div id="studio-panel-cv" class="studio-subpanel">
+              <div id="cv-preview-sheet" class="cv-sheet"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPORT URL OR TEXT -->
+  <div id="modal-import" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-import"></div>
+    <div class="modal-content modal-md">
+      <div class="modal-header">
+        <h2>➕ Добавить вакансию с любого сайта</h2>
+        <button class="icon-close" data-close-modal="modal-import" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Вставь ссылку с любого австрийского сайта (LinkedIn, AMS, StepStone, Indeed, karriere.at и др.) — приложение проверит её по фильтру, оценит доезд от U2 Lina-Loos-Platz и сразу откроет генератор резюме.</p>
+        <form id="form-import-url" class="inline-form" style="margin-bottom:16px;">
+          <input id="imp-url" type="url" class="input" placeholder="https://www.karriere.at/jobs/..." required />
+          <button type="submit" class="btn btn-primary">Загрузить по ссылке</button>
+        </form>
+
+        <div class="divider-label">или вставь текст вакансии вручную (если сайт требует вход)</div>
+
+        <form id="form-import-text" class="form-grid" style="margin-top:12px;">
+          <div class="form-group">
+            <label>Название должности *</label>
+            <input id="imp-title" class="input" placeholder="Working Student AI / Küchenhilfe..." required />
+          </div>
+          <div class="form-group">
+            <label>Компания</label>
+            <input id="imp-company" class="input" placeholder="Firma GmbH" />
+          </div>
+          <div class="form-group">
+            <label>Адрес / Район (например 1020 Wien)</label>
+            <input id="imp-location" class="input" value="Wien" />
+          </div>
+          <div class="form-group" style="justify-content:flex-end;">
+            <label class="checkbox-inline"><input id="imp-remote" type="checkbox" /><span>Удалённая работа (Remote)</span></label>
+          </div>
+          <div class="form-group span-2">
+            <label>Ссылка на объявление (опционально)</label>
+            <input id="imp-manual-url" class="input" placeholder="https://..." />
+          </div>
+          <div class="form-group span-2">
+            <label>Полный текст вакансии *</label>
+            <textarea id="imp-desc" class="textarea" rows="5" placeholder="Скопируй сюда текст объявления..." required></textarea>
+          </div>
+          <div class="form-actions span-2">
+            <button type="submit" class="btn btn-primary">Проверить и добавить</button>
+            <span id="imp-status" class="save-msg"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FIRST-RUN ONBOARDING -->
+  <div id="modal-onboarding" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content modal-md">
+      <div class="modal-header">
+        <h2>👋 Добро пожаловать в Wien Job Hunter!</h2>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Заполни основные данные один раз — они нужны, чтобы приложение сразу генерировало готовое резюме и сопроводительное письмо (на English или простом Deutsch A2) под каждую подходящую вакансию.
+          Параметры учёбы в JKU, языки и лимит 60 мин от U2 Lina-Loos-Platz уже предзаполнены.
+        </p>
+        <form id="form-onboarding" class="form-grid" style="margin-top:12px;">
+          <div class="form-group">
+            <label>Имя и фамилия (латиницей)</label>
+            <input name="full_name" class="input" placeholder="Ivan Petrov" required />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input name="email" type="email" class="input" placeholder="name@example.com" required />
+          </div>
+          <div class="form-group">
+            <label>Телефон (+43...)</label>
+            <input name="phone" class="input" placeholder="+43 660 ..." />
+          </div>
+          <div class="form-group">
+            <label>Адрес в Вене</label>
+            <input name="address" class="input" value="1220 Wien (nähe U2 Lina-Loos-Platz)" />
+          </div>
+          <div class="form-group span-2">
+            <label>Твои AI / IT навыки (можно дополнить)</label>
+            <textarea name="ai_skills" class="textarea" rows="2"></textarea>
+          </div>
+          <div class="form-group span-2">
+            <label>GitHub логин или ссылка (чтобы автоматически подтянуть проекты)</label>
+            <div class="inline-form" style="margin-bottom:0;">
+              <input name="github_url" id="onb-gh-user" class="input" placeholder="https://github.com/username или просто логин" />
+              <button type="button" id="btn-onb-import-gh" class="btn btn-secondary btn-sm">🐙 Подтянуть проекты</button>
+            </div>
+            <span id="onb-gh-msg" class="save-msg"></span>
+          </div>
+          <div class="form-group span-2">
+            <label>Пет-проекты или опыт (опционально)</label>
+            <textarea name="projects" class="textarea" rows="3" placeholder="Например: Python-скрипты, учебные проекты по ML в JKU..."></textarea>
+          </div>
+          <div class="form-group span-2">
+            <label>Gemini API Key (опционально, можно добавить позже в Настройках)</label>
+            <input name="gemini_api_key" type="password" class="input" placeholder="AIza... (необязательно — есть встроенный генератор)" />
+          </div>
+          <div class="form-actions span-2">
+            <button type="submit" class="btn btn-primary">🚀 Сохранить и начать поиск</button>
+            <button type="button" id="btn-skip-onboarding" class="btn btn-ghost">Заполнить позже</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Print Container for A4 PDF Export -->
+  <div id="print-cv-root" class="print-only"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Local runtime data, personal profile, API keys, and logs (NEVER commit!)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Env files
+.env
+.env.*
